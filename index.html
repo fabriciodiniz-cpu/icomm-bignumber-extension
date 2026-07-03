@@ -437,12 +437,17 @@
         setInterval(async () => {
           if (!worksheet || document.hidden) return;
           try {
-            const d = await worksheet.getSummaryDataAsync({
-              ignoreSelection: false,
-              ignoreAliases: false,
-              maxRows: 0,
-              includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
-            });
+            let d;
+            try {
+              d = await worksheet.getSummaryDataAsync({
+                ignoreSelection: false,
+                ignoreAliases: false,
+                maxRows: 0,
+                includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
+              });
+            } catch (_) {
+              d = await worksheet.getSummaryDataAsync({});
+            }
             const first = d.data[0]?.[0];
             const last  = d.data[d.data.length - 1]?.[0];
             const sig = `${d.data.length}|${first?.formattedValue ?? first?.nativeValue}|${last?.formattedValue ?? last?.nativeValue}`;
@@ -508,8 +513,16 @@
     }
     async function _renderFromTableauImpl() {
       try {
+        // Cada await isolado — no Cloud, algumas APIs quebram com "Enum Mapping not found"
+        // ao deserializar date parts (month/year). Isolar evita travar o render.
         log('info', 'renderFromTableau: getVisualSpecificationAsync...');
-        const spec = await worksheet.getVisualSpecificationAsync();
+        let spec;
+        try {
+          spec = await worksheet.getVisualSpecificationAsync();
+        } catch (e) {
+          log('warn', `getVisualSpecificationAsync falhou (${e?.message || e}) → seguindo sem spec`);
+          spec = { marksSpecifications: [] };
+        }
 
         // ── DIAGNÓSTICO DE FILTROS ────────────────────────────────────────────
         // getFiltersAsync() retorna todos os filtros ativos no worksheet host —
@@ -556,12 +569,25 @@
         // inesperado e ignorar o contexto da view inteiro.
         // Usar ignoreSelection: false (padrão) — respeita filtros e contexto da view.
         log('info', 'renderFromTableau: getSummaryDataAsync (ignoreSelection=false)...');
-        const data = await worksheet.getSummaryDataAsync({
-          ignoreSelection: false,       // CRÍTICO: false respeita filtros e contexto da view
-          ignoreAliases: false,         // Respeita aliases
-          maxRows: 0,                   // Sem limite
-          includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
-        });
+        let data;
+        try {
+          data = await worksheet.getSummaryDataAsync({
+            ignoreSelection: false,
+            ignoreAliases: false,
+            maxRows: 0,
+            includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
+          });
+        } catch (e) {
+          // Cloud às vezes quebra a primeira chamada com "Enum Mapping not found: month"
+          // por causa de date parts em encoding. Retry com opções mínimas.
+          log('warn', `getSummaryDataAsync completo falhou (${e?.message || e}) → retry simples`);
+          try {
+            data = await worksheet.getSummaryDataAsync({});
+          } catch (e2) {
+            log('error', `getSummaryDataAsync retry falhou: ${e2?.message || e2}`);
+            throw e2;
+          }
+        }
         log('ok', `dados: ${data.data.length} linhas, ${data.columns.length} colunas`);
 
         const enc = mapEncodings(spec, data);
