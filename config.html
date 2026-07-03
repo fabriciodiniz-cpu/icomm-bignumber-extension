@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configurar Big Number KPI</title>
+  <script src="lib/tableau.extensions.1.latest.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: #f8fafc;
+      color: #1e293b;
+      font-size: 13px;
+    }
+
+    /* ─── HEADER ─── */
+    .header {
+      background: #1c5b8a;
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-icon { font-size: 1.2rem; }
+    .header h2 {
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .header p {
+      font-size: 0.7rem;
+      opacity: 0.75;
+      margin-top: 1px;
+    }
+
+    /* ─── FORM ─── */
+    .form-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 7px;
+      font-size: 13px;
+      font-family: inherit;
+      color: #1e293b;
+      background: #fff;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus {
+      border-color: #1c5b8a;
+    }
+
+    .hint {
+      font-size: 0.68rem;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    /* Checkbox row */
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .check-row input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #1c5b8a;
+      cursor: pointer;
+    }
+    .check-row .check-label {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    /* Divider */
+    .divider {
+      border: none;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    /* Section title */
+    .section-title {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #1c5b8a;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: -8px;
+    }
+
+    /* Preview strip */
+    .preview-strip {
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.6;
+    }
+    .preview-strip strong {
+      color: #0f172a;
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* Conditional hide */
+    .hidden { display: none; }
+
+    /* ─── FOOTER ─── */
+    .footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    button {
+      padding: 8px 18px;
+      border-radius: 7px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+    .btn-cancel {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .btn-cancel:hover { background: #e2e8f0; }
+    .btn-save {
+      background: #1c5b8a;
+      color: #fff;
+    }
+    .btn-save:hover { background: #164a72; }
+
+    /* bottom padding so footer doesn't overlap content */
+    .form-body { padding-bottom: 72px; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">&#9685;</div>
+  <div>
+    <h2>Configurar Big Number KPI</h2>
+    <p>Icomm BI — Delta Bullet Extension</p>
+  </div>
+</div>
+
+<div class="form-body">
+
+  <!-- RÓTULO DO KPI -->
+  <div class="field-group">
+    <label for="kpiLabel">Rótulo do KPI</label>
+    <input type="text" id="kpiLabel" placeholder="ex: Faturamento Bruto">
+    <div class="hint">Texto exibido no topo do card.</div>
+  </div>
+
+  <hr class="divider">
+  <div class="section-title">Formatação do valor</div>
+
+  <!-- MODO DE FORMATAÇÃO -->
+  <div class="field-group">
+    <label for="formatMode">Modo</label>
+    <select id="formatMode">
+      <option value="currency">Moeda (R$ 4.320.000,00)</option>
+      <option value="decimal">Decimal (1.234,56)</option>
+      <option value="integer">Inteiro (1.234.567)</option>
+    </select>
+  </div>
+
+  <!-- CASAS DECIMAIS (só para modo decimal) -->
+  <div class="field-group" id="decimalsGroup">
+    <label for="decimals">Casas decimais</label>
+    <input type="number" id="decimals" min="0" max="6" value="2">
+  </div>
+
+  <!-- SUFIXO -->
+  <div class="field-group">
+    <label for="suffix">Sufixo (opcional)</label>
+    <input type="text" id="suffix" placeholder='ex: %, un, pçs, itens'>
+    <div class="hint">Deixe em branco para nenhum. Aparece após o valor.</div>
+  </div>
+
+  <!-- ABREVIAR -->
+  <div class="field-group">
+    <div class="check-row">
+      <input type="checkbox" id="abbreviate">
+      <label for="abbreviate" class="check-label">Abreviar valores grandes (K / M / bi)</label>
+    </div>
+    <div class="hint" style="margin-top:4px">
+      Ex: R$ 4.320.000 vira 4,3 M &nbsp;|&nbsp; 1.234 vira 1,2 K
+    </div>
+  </div>
+
+  <hr class="divider">
+  <div class="section-title">Direção da métrica</div>
+
+  <div class="field-group">
+    <label for="direction">O que é considerado bom?</label>
+    <select id="direction">
+      <option value="higher">Quando SOBE é bom (ex: faturamento, vendas, ticket médio)</option>
+      <option value="lower">Quando DESCE é bom (ex: churn, custo, reclamações)</option>
+    </select>
+    <div class="hint">Determina a cor do card: verde quando "bom", vermelho quando "ruim".</div>
+  </div>
+
+  <hr class="divider">
+  <div class="section-title">Trilho Bullet (min / max)</div>
+
+  <!-- TRACK MIN -->
+  <div class="field-group">
+    <label for="trackMin">Mínimo do trilho</label>
+    <input type="text" id="trackMin" placeholder="auto">
+    <div class="hint">"auto" usa o menor valor da série. Ou informe um número fixo.</div>
+  </div>
+
+  <!-- TRACK MAX -->
+  <div class="field-group">
+    <label for="trackMax">Máximo do trilho</label>
+    <input type="text" id="trackMax" placeholder="auto">
+    <div class="hint">"auto" usa o maior valor da série. Ou informe um número fixo (ex: meta).</div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- PREVIEW -->
+  <div class="preview-strip" id="preview">
+    Preencha acima para ver o preview.
+  </div>
+
+</div>
+
+<div class="footer">
+  <button class="btn-cancel" id="btnCancel">Cancelar</button>
+  <button class="btn-save"   id="btnSave">Salvar</button>
+</div>
+
+<script>
+  'use strict';
+
+  const SETTINGS_KEY = 'icomm_bignumber_config';
+  const DEFAULT_CONFIG = {
+    kpiLabel:   'KPI',
+    formatMode: 'currency',
+    decimals:   2,
+    suffix:     '',
+    abbreviate: false,
+    trackMin:   'auto',
+    trackMax:   'auto',
+    direction:  'higher',   // 'higher' = subir é bom | 'lower' = descer é bom
+  };
+
+  let config = { ...DEFAULT_CONFIG };
+
+  // ─── INIT DIALOG ────────────────────────────────────────────────────────
+  (async () => {
+    try {
+      await tableau.extensions.initializeDialogAsync();
+
+      // Carrega config atual das settings
+      try {
+        const raw = tableau.extensions.settings.get(SETTINGS_KEY);
+        if (raw) config = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      } catch (e) { /* usa default */ }
+
+      populateForm(config);
+      bindEvents();
+      updatePreview();
+
+    } catch (err) {
+      console.error('[icomm-bignumber config]', err);
+    }
+  })();
+
+  // ─── POPULAR FORM ────────────────────────────────────────────────────────
+  function populateForm(cfg) {
+    document.getElementById('kpiLabel').value   = cfg.kpiLabel   ?? '';
+    document.getElementById('formatMode').value = cfg.formatMode ?? 'currency';
+    document.getElementById('decimals').value   = cfg.decimals   ?? 2;
+    document.getElementById('suffix').value     = cfg.suffix     ?? '';
+    document.getElementById('abbreviate').checked = !!cfg.abbreviate;
+    document.getElementById('trackMin').value   = cfg.trackMin   ?? 'auto';
+    document.getElementById('trackMax').value   = cfg.trackMax   ?? 'auto';
+    document.getElementById('direction').value  = cfg.direction  ?? 'higher';
+    toggleDecimalsField();
+  }
+
+  // ─── MOSTRAR/OCULTAR CASAS DECIMAIS ─────────────────────────────────────
+  function toggleDecimalsField() {
+    const mode = document.getElementById('formatMode').value;
+    const grp  = document.getElementById('decimalsGroup');
+    grp.classList.toggle('hidden', mode !== 'decimal');
+  }
+
+  // ─── EVENTOS ─────────────────────────────────────────────────────────────
+  function bindEvents() {
+    document.getElementById('formatMode').addEventListener('change', () => {
+      toggleDecimalsField();
+      updatePreview();
+    });
+
+    ['kpiLabel','decimals','suffix','trackMin','trackMax'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updatePreview);
+    });
+    document.getElementById('abbreviate').addEventListener('change', updatePreview);
+
+    document.getElementById('btnCancel').addEventListener('click', () => {
+      tableau.extensions.ui.closeDialog('cancelled');
+    });
+
+    document.getElementById('btnSave').addEventListener('click', save);
+  }
+
+  // ─── PREVIEW ────────────────────────────────────────────────────────────
+  function updatePreview() {
+    const cfg = readForm();
+    const sampleValue = 4_320_000;
+    const formatted   = formatValue(sampleValue, cfg);
+    const suffix      = cfg.suffix ? ` ${cfg.suffix}` : '';
+
+    document.getElementById('preview').innerHTML =
+      `Exemplo: <strong>${formatted}${suffix}</strong><br>
+       <span style="color:#94a3b8;font-size:0.72rem">Modo: ${modeLabel(cfg.formatMode)}</span>`;
+  }
+
+  function modeLabel(m) {
+    return { currency: 'Moeda (R$)', decimal: 'Decimal', integer: 'Inteiro' }[m] ?? m;
+  }
+
+  // ─── LER FORM ────────────────────────────────────────────────────────────
+  function readForm() {
+    const trackMin = document.getElementById('trackMin').value.trim();
+    const trackMax = document.getElementById('trackMax').value.trim();
+    return {
+      kpiLabel:   document.getElementById('kpiLabel').value.trim() || 'KPI',
+      formatMode: document.getElementById('formatMode').value,
+      decimals:   parseInt(document.getElementById('decimals').value, 10) || 2,
+      suffix:     document.getElementById('suffix').value.trim(),
+      abbreviate: document.getElementById('abbreviate').checked,
+      trackMin:   trackMin === '' || trackMin.toLowerCase() === 'auto' ? 'auto' : parseFloat(trackMin),
+      trackMax:   trackMax === '' || trackMax.toLowerCase() === 'auto' ? 'auto' : parseFloat(trackMax),
+      direction:  document.getElementById('direction').value,
+    };
+  }
+
+  // ─── SALVAR ──────────────────────────────────────────────────────────────
+  async function save() {
+    const cfg = readForm();
+    tableau.extensions.settings.set(SETTINGS_KEY, JSON.stringify(cfg));
+    await tableau.extensions.settings.saveAsync();
+    tableau.extensions.ui.closeDialog('saved');
+  }
+
+  // ─── FORMATAÇÃO (espelha a do index.html) ────────────────────────────────
+  function formatValue(v, cfg) {
+    if (cfg.abbreviate) return abbreviate(v);
+    switch (cfg.formatMode) {
+      case 'currency':
+        return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL',
+          minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      case 'decimal': {
+        const dec = Number(cfg.decimals) || 2;
+        return v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      }
+      case 'integer':
+      default:
+        return v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+  }
+
+  function abbreviate(v) {
+    const abs = Math.abs(v), sign = v < 0 ? '-' : '';
+    if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(1).replace('.', ',')} bi`;
+    if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace('.', ',')} M`;
+    if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1).replace('.', ',')} K`;
+    return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  }
+</script>
+
+</body>
+</html>

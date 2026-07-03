@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <worksheet-extension id="com.icomm.viz.bignumber" extension-version="1.0.0">
+    <default-locale>pt_BR</default-locale>
+    <name resource-id="name"/>
+    <description>Big Number KPI com Delta Bullet — valor atual, variação MoM e YoY em trilho visual</description>
+    <author name="Fabricio Diniz"
+            email="bi@icommgroup.com.br"
+            organization="Icomm Group"
+            website="https://icommgroup.com.br"/>
+    <min-api-version>1.12</min-api-version>
+    <source-location>
+      <url>https://fabriciodiniz-cpu.github.io/icomm-bignumber-extension/index.html</url>
+    </source-location>
+    <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAC4SURBVFhH7ZSxDYYgEEYdxK0sXYUJ3MDudwddwMrOAeys/soVzqjRnCCCwU+a+5LXeHJ5HIQkzQuKSaJ/+BoREAEREIHHAlkzkU/G5mesvQImsObfUXbRg4MV8JhEkICtueqZQV8bdQ5EIC2HuAJ8Am1p1jlBAs44dr8AFJioUuZ6HaDAFtsx7QQJWJurjsbjr4GUXmdgBE4X8f4oMAKnCQAFvOJ4juECEd+B+8u381jgbURABERgBpseFyeRt3DrAAAAAElFTkSuQmCC</icon>
+    <permissions>
+      <permission>full data</permission>
+    </permissions>
+    <context-menu>
+      <configure-context-menu-item/>
+    </context-menu>
+    <encoding id="value">
+      <display-name>Valor (medida)</display-name>
+    </encoding>
+    <encoding id="period">
+      <display-name>Período (dimensão temporal)</display-name>
+    </encoding>
+  </worksheet-extension>
+  <resources>
+    <resource id="name">
+      <text locale="pt_BR">Big Number KPI — Delta Bullet</text>
+      <text locale="en_US">Big Number KPI — Delta Bullet</text>
+    </resource>
+  </resources>
+</manifest>

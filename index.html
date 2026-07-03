@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Big Number KPI — Icomm</title>
+
+  <!-- Tableau Extensions API — bundled, sem CDN -->
+  <script src="lib/tableau.extensions.1.latest.js"></script>
+
+  <style>
+    /* ─── RESET & BASE ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: transparent;
+      color: #1e293b;
+    }
+
+    /* ─── CONTAINER ─── */
+    #app {
+      width: 100%; height: 100%;
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      padding: 2px;
+    }
+
+    /* ─── CARD BASE ─── */
+    .card {
+      background: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05);
+      padding: 10px 14px 10px 18px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.35s ease;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-rows: auto 1fr;
+      column-gap: 16px;
+      row-gap: 4px;
+
+      --accent: #64748b;
+      --bg: #ffffff;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 4px;
+      background: var(--accent);
+      border-radius: 10px 0 0 10px;
+      transition: background 0.35s ease;
+    }
+
+    /* ─── ESTADOS DE PERFORMANCE ─── */
+    /* Bom: MoM ≥ 0 E YoY ≥ 0 */
+    .card--good {
+      --accent: #16a34a;
+      --bg: #f0fdf4;
+      background: #f0fdf4;
+    }
+    /* Atenção: resultados mistos (um positivo, um negativo) */
+    .card--warning {
+      --accent: #d97706;
+      --bg: #fffbeb;
+      background: #fffbeb;
+    }
+    /* Alerta: MoM < 0 E YoY < 0 */
+    .card--bad {
+      --accent: #dc2626;
+      --bg: #fef2f2;
+      background: #fef2f2;
+    }
+
+    /* ─── BADGE DE STATUS (encaixado ao lado do label) ─── */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.62rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      background: var(--bg);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 1px 8px 1px 5px;
+      opacity: 0.95;
+      flex-shrink: 0;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* ─── HEADER (linha label + badge) ─── */
+    .kpi-header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    .kpi-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    /* ─── COLUNA ESQUERDA: valor + período ─── */
+    .kpi-main {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+    .kpi-value-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .kpi-value {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .kpi-suffix {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #64748b;
+    }
+    .kpi-period {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 4px;
+      white-space: nowrap;
+    }
+
+    /* ─── COLUNA DIREITA: deltas empilhados ─── */
+    .delta-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      justify-content: center;
+      align-items: flex-end;
+    }
+    .delta-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 1px;
+      line-height: 1.1;
+    }
+    .delta-label {
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .delta-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .delta-value.up      { color: #16a34a; }
+    .delta-value.down    { color: #dc2626; }
+    .delta-value.neutral { color: #64748b; }
+    .delta-ref {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+      cursor: help;
+    }
+
+    /* ─── EMPTY / ERROR STATES ─── */
+    .state-empty, .state-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+      padding: 24px;
+      gap: 8px;
+      color: #94a3b8;
+    }
+    .state-empty .icon { font-size: 2rem; }
+    .state-empty p, .state-error p {
+      font-size: 0.78rem;
+      line-height: 1.5;
+      max-width: 260px;
+    }
+    .state-error { color: #dc2626; }
+
+    /* ─── MODO DEMO (fallback sem Tableau) ─── */
+    .demo-badge {
+      position: fixed;
+      bottom: 8px;
+      right: 10px;
+      font-size: 0.6rem;
+      background: #1c5b8a;
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    /* ─── BOTÃO DE CONFIG (canto inferior direito) ─── */
+    .card-actions {
+      position: absolute;
+      bottom: 3px;
+      right: 4px;
+    }
+    .mini-btn {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      padding: 1px 3px;
+      cursor: pointer;
+      opacity: 0.4;
+      font-size: 0.6rem;
+      line-height: 1;
+      font-family: inherit;
+    }
+    .mini-btn:hover { opacity: 1; }
+
+    /* (debug panel removido — logs vão só pro console) */
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="state-empty">
+      <div class="icon">&#9685;</div>
+      <p>Carregando extension...</p>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // ─── CONSTANTES ──────────────────────────────────────────────────────────
+    const SETTINGS_KEY = 'icomm_bignumber_config';
+
+    // Configuração padrão (sobrescrita pelas settings salvas ou painel de config)
+    const DEFAULT_CONFIG = {
+      kpiLabel:   '',          // vazio → usa nome do campo Value automaticamente
+      formatMode: 'integer',   // 'currency' | 'decimal' | 'integer' — default sem R$
+      decimals:   2,           // N casas (só usado em 'decimal')
+      suffix:     '',          // sufixo opcional: '%', 'un', 'pçs', etc.
+      abbreviate: false,       // abreviar com K/M/bi
+      swap:       false,       // trocar mapeamento period ↔ value (flip)
+      direction:  'higher',    // 'higher' = subir é bom | 'lower' = descer é bom
+    };
+
+    // Traffic light state labels (declarado no topo pra evitar TDZ na IIFE async)
+    const STATE_LABELS = {
+      good:    'Bom',
+      warning: 'Atenção',
+      bad:     'Alerta',
+      neutral: '',
+    };
+
+    let config = { ...DEFAULT_CONFIG };
+    let worksheet = null;
+    let isDemoMode = false;
+
+    // ─── LOG (só console, sem overlay visual) ────────────────────────────────
+    function log(level, ...args) {
+      const msg = args.map(a => {
+        if (a instanceof Error) return `${a.name}: ${a.message}`;
+        if (typeof a === 'object') { try { return JSON.stringify(a); } catch (_) { return String(a); } }
+        return String(a);
+      }).join(' ');
+      (console[level] || console.log)('[icomm-bignumber]', msg);
+    }
+    // Captura erros JS não tratados
+    window.addEventListener('error', e => log('error', 'window.error:', e.message, `(${e.filename}:${e.lineno})`));
+    window.addEventListener('unhandledrejection', e => log('error', 'unhandled promise:', e.reason?.message || e.reason));
+
+    // ─── BOOT ────────────────────────────────────────────────────────────────
+    // Detects whether we are running inside a Tableau host.
+    // The Extensions API lib always defines window.tableau and tableau.extensions,
+    // even outside Tableau — so checking their existence is not enough.
+    // Reliable signal: Tableau embeds the extension inside an iframe; outside
+    // Tableau the page is the top-level window (window === window.top).
+    function isInsideTableau() {
+      try {
+        return (
+          typeof tableau !== 'undefined' &&
+          tableau.extensions &&
+          typeof tableau.extensions.initializeAsync === 'function' &&
+          window.self !== window.top  // we are inside an iframe (Tableau host)
+        );
+      } catch (_) {
+        // Cross-origin frame check threw — assume not inside Tableau
+        return false;
+      }
+    }
+
+    (async () => {
+      const insideTableau = isInsideTableau();
+      log('info', 'boot:', JSON.stringify({
+        hasTableau: typeof tableau !== 'undefined',
+        hasExtensions: typeof tableau !== 'undefined' && !!tableau.extensions,
+        isIframe: window.self !== window.top,
+        insideTableau,
+        userAgent: navigator.userAgent.slice(0, 60),
+      }));
+
+      if (!insideTableau) {
+        isDemoMode = true;
+        log('info', '→ demo mode (fora do Tableau)');
+        try {
+          renderDemo();
+          log('ok', 'demo renderizado ok');
+        } catch (e) {
+          const msg = e?.message || String(e) || 'erro desconhecido';
+          log('error', 'demo error:', e);
+          showError(`Erro no modo demo: ${msg}`);
+        }
+        return;
+      }
+
+      log('info', '→ Tableau mode, chamando initializeAsync...');
+      const initTimeout = setTimeout(() => {
+        if (!worksheet) {
+          log('warn', 'init timeout 4s → fallback demo');
+          isDemoMode = true;
+          try { renderDemo(); } catch (_) { showError('Timeout ao inicializar extension'); }
+        }
+      }, 4000);
+
+      try {
+        await tableau.extensions.initializeAsync({ configure: openConfig });
+        clearTimeout(initTimeout);
+        log('ok', 'initializeAsync resolvido');
+
+        worksheet = tableau.extensions.worksheetContent?.worksheet;
+        log('info', 'worksheet:', worksheet?.name || '(none)');
+
+        loadConfig();
+        log('info', 'config:', JSON.stringify(config));
+
+        await renderFromTableau();
+
+        // Lista event types disponíveis pra debug (nomes variam por versão da API)
+        const evTypes = tableau.TableauEventType || {};
+        log('info', 'TableauEventType keys:', Object.keys(evTypes).join(', ') || '(vazio)');
+
+        function safeAdd(target, evKey, handler) {
+          const ev = evTypes[evKey];
+          if (!ev) {
+            log('warn', `evento desconhecido (API version): ${evKey}`);
+            return false;
+          }
+          try {
+            target.addEventListener(ev, handler);
+            log('ok', `listener registrado: ${evKey}`);
+            return true;
+          } catch (e) {
+            log('warn', `falha registrando ${evKey}: ${e?.message || e}`);
+            return false;
+          }
+        }
+
+        // Registra eventos confirmados na API de Viz Extension:
+        // SummaryDataChanged — dispara quando os dados agregados da view mudam (inclui
+        //   filtros do worksheet host e alguns filtros de dashboard via context filter).
+        // FilterChanged — dispara quando filtro é aplicado diretamente no shelf do worksheet.
+        // MarkSelectionChanged — dispara quando seleção de marcas muda.
+        // NOTA: filtros de dashboard "Apply to Worksheets" NÃO disparam FilterChanged
+        //   em Viz Extensions (limitação arquitetural da API). Workaround: usar
+        //   Context Filter no worksheet host, que força re-query e dispara SummaryDataChanged.
+        let registeredCount = 0;
+        const wsEvents = ['SummaryDataChanged', 'FilterChanged', 'MarkSelectionChanged'];
+        wsEvents.forEach(key => {
+          if (safeAdd(worksheet, key, (ev) => {
+            log('info', `evento recebido: ${key}`);
+            renderFromTableau();
+          })) registeredCount++;
+        });
+
+        // Fallback: tenta também registrar qualquer outro *Changed do worksheet
+        // (captura variações de nome entre versões da lib)
+        Object.keys(evTypes).forEach(key => {
+          if (/Changed|Selection|Filter/i.test(key) &&
+              key !== 'SettingsChanged' &&
+              key !== 'DashboardLayoutChanged' &&
+              !wsEvents.includes(key)) {
+            if (safeAdd(worksheet, key, (ev) => {
+              log('info', `evento extra recebido: ${key}`);
+              renderFromTableau();
+            })) registeredCount++;
+          }
+        });
+
+        log('info', `${registeredCount} listener(s) de worksheet registrado(s)`);
+        safeAdd(tableau.extensions.settings, 'SettingsChanged', () => {
+          loadConfig();
+          renderFromTableau();
+        });
+
+        // Polling de segurança: a cada 15s checa se dados mudaram.
+        // Fallback pra filtros de dashboard "Apply to Worksheets" (que não disparam
+        // event em Viz Extensions). Context Filters + shelf filters usam evento.
+        let lastSig = '';
+        setInterval(async () => {
+          if (!worksheet || document.hidden) return;
+          try {
+            const d = await worksheet.getSummaryDataAsync({
+              ignoreSelection: false,
+              ignoreAliases: false,
+              maxRows: 0,
+              includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
+            });
+            const first = d.data[0]?.[0];
+            const last  = d.data[d.data.length - 1]?.[0];
+            const sig = `${d.data.length}|${first?.formattedValue ?? first?.nativeValue}|${last?.formattedValue ?? last?.nativeValue}`;
+            if (sig !== lastSig) {
+              lastSig = sig;
+              await renderFromTableau();
+            }
+          } catch (_) {}
+        }, 15000);
+
+        // Debounce do resize (múltiplos eventos ao redimensionar dashboard)
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(renderFromTableau, 200);
+        });
+
+      } catch (err) {
+        const msg = err?.message || String(err) || 'erro desconhecido';
+        log('error', 'init error:', err);
+        showError(`Erro ao inicializar: ${msg}`);
+      }
+    })();
+
+    // ─── ABRIR CONFIG PANEL ──────────────────────────────────────────────────
+    function openConfig() {
+      tableau.extensions.ui.displayDialogAsync(
+        'config.html',
+        JSON.stringify(config),
+        { height: 520, width: 400 }
+      ).catch(err => {
+        // User fechou sem salvar — normal
+        if (err.errorCode !== tableau.ErrorCodes.DialogClosedByUser) {
+          console.error('[icomm-bignumber] config error:', err);
+        }
+      });
+    }
+
+    // ─── LOAD / SAVE CONFIG ──────────────────────────────────────────────────
+    function loadConfig() {
+      try {
+        const raw = tableau.extensions.settings.get(SETTINGS_KEY);
+        if (raw) config = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      } catch (e) {
+        config = { ...DEFAULT_CONFIG };
+      }
+    }
+
+    // ─── RENDER A PARTIR DO TABLEAU ──────────────────────────────────────────
+    // Debounce: se múltiplos events dispararem em <300ms, só uma execução real
+    let _renderPending = false;
+    let _renderTimer = null;
+    async function renderFromTableau() {
+      if (_renderPending) return;                    // já tem um pendente
+      if (_renderTimer) clearTimeout(_renderTimer);
+      return new Promise(resolve => {
+        _renderTimer = setTimeout(async () => {
+          _renderPending = true;
+          try { await _renderFromTableauImpl(); }
+          finally { _renderPending = false; resolve(); }
+        }, 300);
+      });
+    }
+    async function _renderFromTableauImpl() {
+      try {
+        log('info', 'renderFromTableau: getVisualSpecificationAsync...');
+        const spec = await worksheet.getVisualSpecificationAsync();
+
+        // ── DIAGNÓSTICO DE FILTROS ────────────────────────────────────────────
+        // getFiltersAsync() retorna todos os filtros ativos no worksheet host —
+        // incluindo Context Filters (aparecem como filterType=categorical/range
+        // com isContextFilter=true ou aplicados na camada de contexto).
+        // Se context filter está ativo mas ainda traz todos os dados,
+        // o problema é que a datasource da extension não é a mesma do filtro.
+        try {
+          const filters = await worksheet.getFiltersAsync();
+          log('info', `filtros no worksheet: ${filters.length}`);
+          if (filters.length === 0) {
+            log('warn', 'DIAG: 0 filtros detectados. Opções: (1) filtro de dashboard sem context filter → não propaga para Viz Extension; (2) context filter aplicado mas datasource diferente; (3) filtro ainda não foi commitado no worksheet host.');
+          }
+          filters.forEach(f => {
+            const cap = f.fieldName || f.fieldCaption || '(sem nome)';
+            // isContextFilter indica se está na camada de contexto (AZUL no Tableau)
+            const isCtx = f.isContextFilter ?? '?';
+            const appliedRaw = f.appliedValues;
+            const vals = Array.isArray(appliedRaw)
+              ? appliedRaw.map(v => v.formattedValue ?? v.value).join(', ')
+              : JSON.stringify(appliedRaw ?? '');
+            const excluded = f.excludedValues?.map(v => v.formattedValue ?? v.value).join(', ') || '';
+            log('info', `  filtro: "${cap}" tipo=${f.filterType} isContext=${isCtx} vals=[${vals || '(all)'}]${excluded ? ` excl=[${excluded}]` : ''}`);
+          });
+        } catch (e) {
+          log('warn', 'getFiltersAsync falhou:', e?.message || e);
+        }
+
+        // ── DIAGNÓSTICO DA DATASOURCE ─────────────────────────────────────────
+        // Em Viz Extension, o worksheet host tem sua própria datasource.
+        // Se o context filter usa uma datasource diferente da que a extension
+        // recebe via getSummaryDataAsync, o filtro não tem efeito.
+        try {
+          const tables = await worksheet.getUnderlyingTablesAsync();
+          log('info', `underlying tables: ${tables.length} → ${tables.map(t => t.caption || t.id).join(', ')}`);
+        } catch (e) {
+          log('info', 'getUnderlyingTablesAsync não disponível (normal em versões antigas da lib)');
+        }
+
+        // ── BUSCA DE DADOS ────────────────────────────────────────────────────
+        // IMPORTANTE: NÃO usar ignoreSelection: true em Viz Extensions.
+        // Em Dashboard Extensions, ignoreSelection: true ignora seleção de marcas mas
+        // respeita filtros. Em Viz Extensions, esse flag pode causar comportamento
+        // inesperado e ignorar o contexto da view inteiro.
+        // Usar ignoreSelection: false (padrão) — respeita filtros e contexto da view.
+        log('info', 'renderFromTableau: getSummaryDataAsync (ignoreSelection=false)...');
+        const data = await worksheet.getSummaryDataAsync({
+          ignoreSelection: false,       // CRÍTICO: false respeita filtros e contexto da view
+          ignoreAliases: false,         // Respeita aliases
+          maxRows: 0,                   // Sem limite
+          includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
+        });
+        log('ok', `dados: ${data.data.length} linhas, ${data.columns.length} colunas`);
+
+        const enc = mapEncodings(spec, data);
+        log('info', 'encodings mapeados:', JSON.stringify(enc));
+
+        if (enc.value === undefined || enc.period === undefined || data.data.length === 0) {
+          const why = data.data.length === 0
+            ? `Sem linhas de dados (colunas: ${data.columns.length})`
+            : `enc.value=${enc.value}, enc.period=${enc.period}. Cols: ${data.columns.map(c=>c.fieldCaption||c.fieldName).join(', ')}`;
+          log('warn', 'empty →', why);
+          showEmpty(why);
+          return;
+        }
+
+        const series = extractSeries(data, enc);
+        log('ok', `série: ${series.length} pontos`);
+        // Loga todos os pontos pra debug de valor
+        if (series.length === 0) { showEmpty('extractSeries retornou vazio'); return; }
+
+        // Se o label ainda tá vazio, puxa do nome da coluna value
+        if (!config.kpiLabel) {
+          const col = data.columns[enc.value];
+          if (col) log('info', `usando label auto: ${col.fieldCaption || col.fieldName}`);
+        }
+
+        renderCard(series, data.columns[enc.value]);
+        log('ok', 'card renderizado');
+
+      } catch (err) {
+        log('error', 'renderFromTableau:', err);
+        showError(`Erro ao ler dados: ${err.message}`);
+      }
+    }
+
+    // ─── NOMES DE MÊS → NÚMERO ───────────────────────────────────────────────
+    const MESES_BR = {
+      'janeiro':1,'fevereiro':2,'março':3,'marco':3,'abril':4,'maio':5,'junho':6,
+      'julho':7,'agosto':8,'setembro':9,'outubro':10,'novembro':11,'dezembro':12,
+    };
+    const MESES_EN = {
+      'january':1,'february':2,'march':3,'april':4,'may':5,'june':6,
+      'july':7,'august':8,'september':9,'october':10,'november':11,'december':12,
+    };
+    function monthNumber(s) {
+      if (!s) return null;
+      const key = String(s).trim().toLowerCase();
+      if (MESES_BR[key]) return MESES_BR[key];
+      if (MESES_EN[key]) return MESES_EN[key];
+      // Tableau às vezes retorna numérico como string ("6")
+      const n = Number(key);
+      if (!isNaN(n) && n >= 1 && n <= 12) return n;
+      return null;
+    }
+
+    // ─── MAP ENCODINGS ───────────────────────────────────────────────────────
+    // Returns { value: colIndex, period: colIndex, yearCol, monthCol, quarterCol }
+    // Suporta hierarquias multi-campo (Ano + Mês + Trimestre) detectando pelo nome.
+    function mapEncodings(spec, data) {
+      const map = {};
+
+      // Log estrutura pra descobrir shape real da API
+      log('info', 'spec keys:', Object.keys(spec || {}).join(','));
+      log('info', 'columns:', data.columns.map(c => ({
+        fieldName:    c.fieldName,
+        fieldCaption: c.fieldCaption,
+        dataType:     c.dataType,
+      })));
+
+      const ms = spec.marksSpecifications && spec.marksSpecifications[0];
+      if (ms && ms.encodings) {
+        log('info', 'encodings decl:', ms.encodings.map(e => ({
+          id: e.id, field: e.field, fieldName: e.fieldName, fieldCaption: e.fieldCaption
+        })));
+        ms.encodings.forEach(enc => {
+          // Tenta várias formas de correspondência
+          const target = enc.field ?? enc.fieldName ?? enc.fieldCaption;
+          let idx = data.columns.findIndex(c => c.fieldName === target);
+          if (idx < 0) idx = data.columns.findIndex(c => c.fieldCaption === target);
+          if (idx < 0) idx = data.columns.findIndex(c => c.fieldName === enc.fieldName);
+          if (idx >= 0) map[enc.id] = idx;
+        });
+      }
+
+      // ── DETECÇÃO DE HIERARQUIA DE DATA (Ano + Mês + Trimestre) ───────────
+      // Escaneia TODAS as colunas pelo fieldCaption. FAZ ISTO PRIMEIRO pra que
+      // o fallback de map.value EXCLUA essas colunas (senão pega "Ano" como valor).
+      map.yearCol    = undefined;
+      map.monthCol   = undefined;
+      map.quarterCol = undefined;
+      data.columns.forEach((col, idx) => {
+        const caption = String(col.fieldCaption || col.fieldName || '').trim();
+        if (/ano|year/i.test(caption) && map.yearCol === undefined) {
+          map.yearCol = idx;
+          log('info', `hierarquia: year detectado → col[${idx}] "${caption}"`);
+        } else if (/m[eê]s|month/i.test(caption) && map.monthCol === undefined) {
+          map.monthCol = idx;
+          log('info', `hierarquia: month detectado → col[${idx}] "${caption}"`);
+        } else if (/trimestre|quarter|trim\b/i.test(caption) && map.quarterCol === undefined) {
+          map.quarterCol = idx;
+          log('info', `hierarquia: quarter detectado → col[${idx}] "${caption}"`);
+        }
+      });
+
+      // Conjunto de colunas de hierarquia (proibidas de virar value)
+      const hierCols = new Set([map.yearCol, map.monthCol, map.quarterCol].filter(i => i !== undefined));
+
+      // Fallback: usa tipo da coluna pra decidir quem é period vs value,
+      // EXCLUINDO colunas de hierarquia (Ano/Mês/Trim) da escolha de value
+      if (map.period === undefined || map.value === undefined) {
+        log('warn', 'encoding mapping falhou → fallback por tipo de coluna');
+        const isTemporal = t => /date|time/i.test(String(t || ''));
+        const isNumeric  = t => /int|float|real|numeric|decimal|long|double/i.test(String(t || ''));
+
+        const dimIdx = data.columns.findIndex(c => isTemporal(c.dataType));
+        const meaIdx = data.columns.findIndex((c, i) => isNumeric(c.dataType) && !hierCols.has(i));
+
+        if (map.period === undefined && dimIdx >= 0) map.period = dimIdx;
+        if (map.value  === undefined && meaIdx >= 0) map.value  = meaIdx;
+
+        // Se ainda faltar value, pega QUALQUER coluna que não seja hierarquia nem period
+        if (map.value === undefined) {
+          for (let i = 0; i < data.columns.length; i++) {
+            if (i !== map.period && !hierCols.has(i)) { map.value = i; break; }
+          }
+        }
+        if (map.period === undefined) {
+          const strIdx = data.columns.findIndex(c => /string/i.test(String(c.dataType || '')));
+          if (strIdx >= 0) map.period = strIdx;
+        }
+        if (map.period === undefined && data.columns.length >= 1) {
+          map.period = map.value === 0 ? 1 : 0;
+        }
+      } else if (hierCols.has(map.value)) {
+        // enc.id mapeou value pra uma coluna de hierarquia — corrigir
+        log('warn', `value mapeado pra coluna de hierarquia (col[${map.value}]) → procurando medida real`);
+        const isNumeric  = t => /int|float|real|numeric|decimal|long|double/i.test(String(t || ''));
+        const realMea = data.columns.findIndex((c, i) => isNumeric(c.dataType) && !hierCols.has(i));
+        if (realMea >= 0) map.value = realMea;
+        else {
+          for (let i = 0; i < data.columns.length; i++) {
+            if (!hierCols.has(i) && i !== map.period) { map.value = i; break; }
+          }
+        }
+      }
+
+      // Sanidade: se acabou com value === period, força troca
+      if (map.value === map.period && data.columns.length >= 2) {
+        map.value = map.period === 0 ? 1 : 0;
+        log('warn', 'value == period → corrigido por posição');
+      }
+
+      // Flip manual via botão 🔄 no card
+      if (config.swap) {
+        const tmp = map.period;
+        map.period = map.value;
+        map.value = tmp;
+        log('info', 'swap ativado → period ↔ value trocados');
+      }
+
+      // Determina modo de chave e loga
+      if (map.yearCol !== undefined && map.monthCol !== undefined) {
+        log('info', `chave de período: "mês/ano" (year+month detectados) — trimestre ignorado`);
+      } else if (map.yearCol !== undefined) {
+        log('info', `chave de período: "ano" (só year detectado)`);
+      } else if (map.monthCol !== undefined) {
+        log('info', `chave de período: "mês" (só month detectado)`);
+      } else {
+        log('info', `chave de período: fallback coluna period simples (sem hierarquia detectada)`);
+      }
+
+      log('info', `mapping final: period=col[${map.period}]=${data.columns[map.period]?.fieldCaption||data.columns[map.period]?.fieldName}, value=col[${map.value}]=${data.columns[map.value]?.fieldCaption||data.columns[map.value]?.fieldName}`);
+
+      return map;
+    }
+
+    // ─── EXTRAIR SÉRIE ───────────────────────────────────────────────────────
+    function extractSeries(data, enc) {
+      // Log 1ª linha pra descobrir shape real das células
+      if (data.data.length > 0) {
+        const r0 = data.data[0];
+        log('info', `1ª linha: period=${JSON.stringify(r0[enc.period])} value=${JSON.stringify(r0[enc.value])}`);
+      }
+
+      const getP = cell => String(cell?.formattedValue ?? cell?.value ?? cell?.nativeValue ?? '');
+      const parseBR = s => {
+        const clean = String(s).replace(/[^\d,.\-]/g, ''); // remove R$, %, espaço
+        if (clean === '' || clean === '-') return null;
+        if (clean.includes(',')) {
+          // BR com decimal: "1.234,56" → 1234.56
+          return Number(clean.replace(/\./g, '').replace(',', '.'));
+        }
+        // Sem vírgula: "22.935" pode ser milhar BR OU decimal US
+        const parts = clean.split('.');
+        if (parts.length > 1 && parts.slice(1).every(p => p.length === 3)) {
+          return Number(parts.join(''));
+        }
+        return Number(clean);
+      };
+
+      const getV = cell => {
+        // PRIORIDADE: formattedValue (é o que o usuário vê na view do Tableau,
+        // já com agregação e cálculos aplicados). Fallback pra nativeValue só se
+        // formatted não parsear.
+        const fmt = cell?.formattedValue;
+        if (typeof fmt === 'string' && fmt !== '' && !/^\s*$/.test(fmt)) {
+          const parsed = parseBR(fmt);
+          if (parsed !== null && !isNaN(parsed)) return parsed;
+        }
+        const nv = cell?.nativeValue;
+        if (typeof nv === 'number' && !isNaN(nv)) return nv;
+        if (typeof nv === 'string' && nv !== '' && !isNaN(Number(nv))) return Number(nv);
+        const v = cell?.value;
+        if (typeof v === 'number' && !isNaN(v)) return v;
+        if (typeof v === 'string' && v !== '' && !isNaN(Number(v))) return Number(v);
+        return 0;
+      };
+
+      // ── MODO 1: Ano + Mês detectados → chave "mês/ano", ordem cronológica ──
+      if (enc.yearCol !== undefined && enc.monthCol !== undefined) {
+        const grouped = new Map(); // key → { value, sortKey }
+
+        data.data.forEach(row => {
+          const yearRaw  = getP(row[enc.yearCol]);
+          const monthRaw = getP(row[enc.monthCol]);
+          const year  = parseInt(yearRaw, 10);
+          const mNum  = monthNumber(monthRaw);
+          if (isNaN(year) || !mNum) return; // linha inválida — pula
+
+          const key     = `${monthRaw}/${year}`;
+          const sortKey = year * 100 + mNum;
+          const val     = getV(row[enc.value]);
+
+          if (grouped.has(key)) {
+            grouped.get(key).value += val;
+          } else {
+            grouped.set(key, { value: val, sortKey });
+          }
+        });
+
+        // Ordena cronologicamente
+        const series = Array.from(grouped.entries())
+          .sort((a, b) => a[1].sortKey - b[1].sortKey)
+          .map(([period, { value }]) => ({ period, value }));
+
+        log('info', `extractSeries modo: year+month → ${series.length} pontos ordenados`);
+        return series;
+      }
+
+      // ── MODO 2: Só Ano → chave = ano, ordem numérica ─────────────────────
+      if (enc.yearCol !== undefined) {
+        const grouped = new Map();
+        data.data.forEach(row => {
+          const yearRaw = getP(row[enc.yearCol]);
+          const val = getV(row[enc.value]);
+          grouped.set(yearRaw, (grouped.get(yearRaw) ?? 0) + val);
+        });
+        const series = Array.from(grouped.entries())
+          .sort((a, b) => Number(a[0]) - Number(b[0]))
+          .map(([period, value]) => ({ period, value }));
+        log('info', `extractSeries modo: year-only → ${series.length} pontos`);
+        return series;
+      }
+
+      // ── MODO 3: Só Mês → chave = mês, ordem por número do mês ───────────
+      if (enc.monthCol !== undefined) {
+        const grouped = new Map(); // monthName → { value, mNum }
+        data.data.forEach(row => {
+          const monthRaw = getP(row[enc.monthCol]);
+          const mNum = monthNumber(monthRaw);
+          const val = getV(row[enc.value]);
+          if (grouped.has(monthRaw)) {
+            grouped.get(monthRaw).value += val;
+          } else {
+            grouped.set(monthRaw, { value: val, mNum: mNum ?? 999 });
+          }
+        });
+        const series = Array.from(grouped.entries())
+          .sort((a, b) => a[1].mNum - b[1].mNum)
+          .map(([period, { value }]) => ({ period, value }));
+        log('info', `extractSeries modo: month-only → ${series.length} pontos`);
+        return series;
+      }
+
+      // ── MODO 4: Fallback — coluna period simples, ordem original ─────────
+      log('info', `extractSeries modo: fallback (coluna period simples)`);
+      const grouped = new Map();
+      data.data.forEach(row => {
+        const p = getP(row[enc.period]);
+        const v = getV(row[enc.value]);
+        grouped.set(p, (grouped.get(p) ?? 0) + v);
+      });
+
+      const seen = new Set();
+      const series = [];
+      data.data.forEach(row => {
+        const p = getP(row[enc.period]);
+        if (!seen.has(p) && p !== '') {
+          seen.add(p);
+          series.push({ period: p, value: grouped.get(p) });
+        }
+      });
+      series.forEach((p, i) => log('info', `  [${i}] ${p.period} = ${p.value}`));
+      return series;
+    }
+
+    // ─── CALCULAR ESTADO TRAFFIC LIGHT ───────────────────────────────────────
+    // Returns 'good' | 'warning' | 'bad' | 'neutral'
+    // Respeita config.direction: 'higher' (subir=bom) ou 'lower' (descer=bom)
+    function trafficLightState(momDelta, yoyDelta) {
+      if (momDelta === null && yoyDelta === null) return 'neutral';
+
+      // "good" quando o delta vai na direção configurada
+      const isGood = d => config.direction === 'lower' ? d <= 0 : d >= 0;
+
+      if (momDelta === null) return isGood(yoyDelta) ? 'good' : 'bad';
+      if (yoyDelta === null) return isGood(momDelta) ? 'good' : 'bad';
+
+      const momOk = isGood(momDelta);
+      const yoyOk = isGood(yoyDelta);
+
+      if (momOk && yoyOk)   return 'good';
+      if (!momOk && !yoyOk) return 'bad';
+      return 'warning'; // mixed
+    }
+
+    // ─── RENDER CARD ─────────────────────────────────────────────────────────
+    function renderCard(series, valueCol) {
+      const current   = series[series.length - 1];
+      const prevMonth = series.length >= 2  ? series[series.length - 2]  : null;
+      // YoY: 12 periods back; falls back to first point in series
+      const yoyRef    = series.length >= 13 ? series[series.length - 13] : series[0];
+
+      // Deltas
+      const momDelta = prevMonth ? pctDelta(current.value, prevMonth.value) : null;
+      const yoyDelta = yoyRef && yoyRef !== current ? pctDelta(current.value, yoyRef.value) : null;
+
+      // Traffic light state
+      const state      = trafficLightState(momDelta, yoyDelta);
+      const stateLabel = STATE_LABELS[state] || '';
+      const cardClass  = state !== 'neutral' ? `card--${state}` : '';
+
+      // Format main value
+      const fmtMain = formatValue(current.value);
+
+      const suffixHtml = config.suffix
+        ? `<span class="kpi-suffix">&thinsp;${escHtml(config.suffix)}</span>`
+        : '';
+
+      // Badge HTML (hidden when neutral)
+      const badgeHtml = stateLabel
+        ? `<div class="status-badge"><span class="status-dot"></span>${stateLabel}</div>`
+        : '';
+
+      // Delta items — passa o valor absoluto do período comparado + rótulo curto
+      const momHtml = momDelta !== null ? deltaItem('MoM', momDelta, prevMonth.value, prevMonth.period) : '';
+      const yoyHtml = yoyDelta !== null ? deltaItem('YoY', yoyDelta, yoyRef.value,   yoyRef.period)   : '';
+
+      const demoTag = isDemoMode ? '<div class="demo-badge">DEMO</div>' : '';
+
+      // Label: usa config.kpiLabel se preenchido, senão nome do campo Value
+      const label = config.kpiLabel
+        || (valueCol && (valueCol.fieldCaption || valueCol.fieldName))
+        || 'KPI';
+
+      const actionBtns = !isDemoMode ? `
+        <div class="card-actions">
+          <button class="mini-btn" id="cfgBtn" title="Configurar formato / label">⚙️</button>
+        </div>` : '';
+
+      document.getElementById('app').innerHTML = `
+        ${demoTag}
+        <div class="card ${cardClass}">
+          <div class="kpi-header">
+            <div class="kpi-label">${escHtml(label)}</div>
+            ${badgeHtml}
+          </div>
+          <div class="kpi-main">
+            <div class="kpi-value-wrap">
+              <div class="kpi-value">${fmtMain}${suffixHtml}</div>
+            </div>
+            <div class="kpi-period">${escHtml(current.period)}</div>
+          </div>
+          <div class="delta-row">
+            ${momHtml}
+            ${yoyHtml}
+          </div>
+          ${actionBtns}
+        </div>
+      `;
+
+      // Bind config button
+      const cfgEl = document.getElementById('cfgBtn');
+      if (cfgEl) cfgEl.onclick = () => openConfig();
+    }
+
+    // ─── DELTA ITEM HTML ─────────────────────────────────────────────────────
+    function deltaItem(label, delta, refValue, refPeriod) {
+      // Seta e sinal seguem a direção do delta (matemática)
+      const arrow = delta >= 0 ? '▲' : '▼';
+      const sign  = delta >= 0 ? '+' : '';
+      // Cor segue a INTENÇÃO configurada: se direction='lower', descer é verde
+      const goodDown = config.direction === 'lower';
+      const isGood = (delta >= 0 && !goodDown) || (delta <= 0 && goodDown);
+      const dir = isGood ? 'up' : 'down';
+      const pctStr = `${sign}${delta.toFixed(1).replace('.', ',')}%`;
+      const refLine = (refValue !== undefined && refValue !== null)
+        ? `<div class="delta-ref" title="${escHtml(refPeriod || '')}">${formatValue(refValue)}</div>`
+        : '';
+      return `
+        <div class="delta-item">
+          <div class="delta-label">${label}</div>
+          <div class="delta-value ${dir}">${arrow}&thinsp;${pctStr}</div>
+          ${refLine}
+        </div>`;
+    }
+
+    // ─── FORMATAÇÃO (3 modos) ────────────────────────────────────────────────
+    function formatValue(v) {
+      // Optional abbreviation (K / M / bi) — overrides formatMode
+      if (config.abbreviate) {
+        return abbreviate(v);
+      }
+
+      switch (config.formatMode) {
+        case 'currency':
+          // BRL currency: R$ 4.320.000,00
+          return v.toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+
+        case 'decimal': {
+          // Decimal number: 1.234,56 (N configurable decimal places)
+          const dec = Number(config.decimals) || 2;
+          return v.toLocaleString('pt-BR', {
+            minimumFractionDigits: dec,
+            maximumFractionDigits: dec,
+          });
+        }
+
+        case 'integer':
+        default:
+          // Integer: 1.234.567
+          return v.toLocaleString('pt-BR', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 0,
+          });
+      }
+    }
+
+    // Abbreviation K / M / bi
+    function abbreviate(v) {
+      const abs  = Math.abs(v);
+      const sign = v < 0 ? '-' : '';
+      if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1).replace('.', ',')} bi`;
+      if (abs >= 1_000_000)     return `${sign}${(abs / 1_000_000).toFixed(1).replace('.', ',')} M`;
+      if (abs >= 1_000)         return `${sign}${(abs / 1_000).toFixed(1).replace('.', ',')} K`;
+      return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+    }
+
+    // ─── HELPERS ─────────────────────────────────────────────────────────────
+    function pctDelta(current, ref) {
+      if (!ref) return 0;
+      return ((current - ref) / Math.abs(ref)) * 100;
+    }
+
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ─── ESTADOS UI ──────────────────────────────────────────────────────────
+    function showEmpty(details) {
+      const extra = details ? `<p style="font-size:0.65rem;color:#94a3b8;margin-top:8px;max-width:340px">${escHtml(details)}</p>` : '';
+      document.getElementById('app').innerHTML = `
+        <div class="state-empty">
+          <div class="icon">&#9685;</div>
+          <p>Arraste uma <strong>medida</strong> para <em>Valor</em> e uma
+             <strong>dimensão temporal</strong> para <em>Período</em> nas Marks Card.</p>
+          ${extra}
+          <p style="font-size:0.6rem;color:#cbd5e1;margin-top:6px">Clica em ▸ log no canto pra ver detalhes.</p>
+        </div>`;
+    }
+
+    function showError(msg) {
+      document.getElementById('app').innerHTML = `
+        <div class="state-error">
+          <p>${escHtml(msg)}</p>
+        </div>`;
+    }
+
+    // ─── MODO DEMO (sem Tableau) ─────────────────────────────────────────────
+    function renderDemo() {
+      // Mocked data: Faturamento Bruto 12 months (Jul/2025 → Jun/2026)
+      const mockSeries = [
+        { period: 'Jul/2025', value: 3_820_000 },
+        { period: 'Ago/2025', value: 3_540_000 },
+        { period: 'Set/2025', value: 3_710_000 },
+        { period: 'Out/2025', value: 4_150_000 },
+        { period: 'Nov/2025', value: 4_680_000 },
+        { period: 'Dez/2025', value: 5_120_000 },
+        { period: 'Jan/2026', value: 3_290_000 },
+        { period: 'Fev/2026', value: 3_460_000 },
+        { period: 'Mar/2026', value: 3_750_000 },
+        { period: 'Abr/2026', value: 4_010_000 },
+        { period: 'Mai/2026', value: 4_190_000 },
+        { period: 'Jun/2026', value: 4_320_000 },
+      ];
+
+      config = {
+        ...DEFAULT_CONFIG,
+        kpiLabel:   'Faturamento Bruto',
+        formatMode: 'currency',
+        suffix:     '',
+        abbreviate: false,
+      };
+
+      renderCard(mockSeries);
+    }
+  </script>
+</body>
+</html>
