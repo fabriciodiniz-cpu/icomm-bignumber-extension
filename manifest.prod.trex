@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
-  <worksheet-extension id="com.icomm.viz.bignumber" extension-version="1.0.3">
+  <worksheet-extension id="com.icomm.viz.bignumber" extension-version="1.0.4">
     <default-locale>pt_BR</default-locale>
     <name resource-id="name"/>
     <description>Big Number KPI com Delta Bullet — valor atual, variação MoM e YoY em trilho visual</description>
@@ -10,7 +10,7 @@
             website="https://icommgroup.com.br"/>
     <min-api-version>1.12</min-api-version>
     <source-location>
-      <url>https://fabriciodiniz-cpu.github.io/icomm-bignumber-extension/index.html?v=103</url>
+      <url>https://fabriciodiniz-cpu.github.io/icomm-bignumber-extension/index.html?v=104</url>
     </source-location>
     <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAC4SURBVFhH7ZSxDYYgEEYdxK0sXYUJ3MDudwddwMrOAeys/soVzqjRnCCCwU+a+5LXeHJ5HIQkzQuKSaJ/+BoREAEREIHHAlkzkU/G5mesvQImsObfUXbRg4MV8JhEkICtueqZQV8bdQ5EIC2HuAJ8Am1p1jlBAs44dr8AFJioUuZ6HaDAFtsx7QQJWJurjsbjr4GUXmdgBE4X8f4oMAKnCQAFvOJ4juECEd+B+8u381jgbURABERgBpseFyeRt3DrAAAAAElFTkSuQmCC</icon>
     <permissions>

@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>Big Number KPI — Icomm v1.0.3</title>
+  <title>Big Number KPI — Icomm v1.0.4</title>
 
   <!-- Tableau Extensions API — bundled, sem CDN -->
   <script src="lib/tableau.extensions.1.latest.js"></script>
@@ -608,8 +608,48 @@
           return;
         }
 
-        const series = extractSeries(data, enc);
-        log('ok', `série: ${series.length} pontos`);
+        let series = extractSeries(data, enc);
+        log('ok', `série summary: ${series.length} pontos`);
+
+        // ── FALLBACK PARA UNDERLYING DATA ────────────────────────────────────
+        // Quando summary retorna só 1 ponto (dado agregado total) mas há hierarquia
+        // de data declarada (yearCol + monthCol), o Tableau pode estar retornando
+        // apenas a marca atual sem granularidade mensal. Tenta getUnderlyingDataAsync
+        // para buscar os dados linha-a-linha e reconstituir a série temporal.
+        if (series.length <= 1 && (enc.yearCol !== undefined || enc.monthCol !== undefined)) {
+          log('warn', `série tem ${series.length} ponto(s) com hierarquia detectada → tentando getUnderlyingDataAsync`);
+          try {
+            const underlyingData = await worksheet.getUnderlyingDataAsync({
+              maxRows: 0,          // todas as linhas
+              ignoreSelection: false,
+              includeAllColumns: true,
+            });
+            if (underlyingData && underlyingData.data && underlyingData.data.length > 1) {
+              log('ok', `underlying: ${underlyingData.data.length} linhas, ${underlyingData.columns.length} colunas`);
+              underlyingData.columns.forEach((c, i) => {
+                log('info', `  underlying col[${i}]: "${c.fieldCaption || c.fieldName}" dataType="${c.dataType}"`);
+              });
+              // Re-mapeia encodings no schema das colunas underlying
+              const encU = mapEncodings(spec, underlyingData);
+              const seriesU = extractSeries(underlyingData, encU);
+              log('ok', `série underlying: ${seriesU.length} pontos`);
+              if (seriesU.length > series.length) {
+                series = seriesU;
+                // Troca referência de coluna de valor também
+                enc.value  = encU.value;
+                enc.period = encU.period;
+                // Atualiza valueCol pra label
+                data = underlyingData;
+                log('ok', 'usando série underlying (mais granular)');
+              }
+            } else {
+              log('warn', `underlying retornou ${underlyingData?.data?.length ?? 0} linhas — sem melhora`);
+            }
+          } catch (ue) {
+            log('warn', `getUnderlyingDataAsync falhou: ${ue?.message || ue} — mantendo série summary`);
+          }
+        }
+
         // Loga todos os pontos pra debug de valor
         if (series.length === 0) { showEmpty('extractSeries retornou vazio'); return; }
 
@@ -656,11 +696,10 @@
 
       // Log estrutura pra descobrir shape real da API
       log('info', 'spec keys:', Object.keys(spec || {}).join(','));
-      log('info', 'columns:', data.columns.map(c => ({
-        fieldName:    c.fieldName,
-        fieldCaption: c.fieldCaption,
-        dataType:     c.dataType,
-      })));
+      // Log completo de cada coluna — não trunca (crítico pra debug no Cloud)
+      data.columns.forEach((c, i) => {
+        log('info', `col[${i}]: fieldName="${c.fieldName}" fieldCaption="${c.fieldCaption}" dataType="${c.dataType}"`);
+      });
 
       const ms = spec.marksSpecifications && spec.marksSpecifications[0];
       if (ms && ms.encodings) {
@@ -678,23 +717,29 @@
       }
 
       // ── DETECÇÃO DE HIERARQUIA DE DATA (Ano + Mês + Trimestre) ───────────
-      // Escaneia TODAS as colunas pelo fieldCaption. FAZ ISTO PRIMEIRO pra que
-      // o fallback de map.value EXCLUA essas colunas (senão pega "Ano" como valor).
+      // Escaneia TODAS as colunas pelo fieldCaption E fieldName.
+      // Regex ampliado para capturar padrões do Tableau Cloud:
+      //   YEAR(Período), ANO(Período), Ano de Período, Período - Ano, etc.
+      // FAZ ISTO PRIMEIRO pra que o fallback de map.value EXCLUA essas colunas.
       map.yearCol    = undefined;
       map.monthCol   = undefined;
       map.quarterCol = undefined;
       data.columns.forEach((col, idx) => {
-        const caption = String(col.fieldCaption || col.fieldName || '').trim();
-        if (/ano|year/i.test(caption) && map.yearCol === undefined) {
-          map.yearCol = idx;
-          log('info', `hierarquia: year detectado → col[${idx}] "${caption}"`);
-        } else if (/m[eê]s|month/i.test(caption) && map.monthCol === undefined) {
-          map.monthCol = idx;
-          log('info', `hierarquia: month detectado → col[${idx}] "${caption}"`);
-        } else if (/trimestre|quarter|trim\b/i.test(caption) && map.quarterCol === undefined) {
-          map.quarterCol = idx;
-          log('info', `hierarquia: quarter detectado → col[${idx}] "${caption}"`);
-        }
+        // Testa contra fieldCaption E fieldName (Cloud pode diferir do Desktop)
+        const caption  = String(col.fieldCaption || '').trim();
+        const fname    = String(col.fieldName    || '').trim();
+        const combined = `${caption} ${fname}`.trim();
+
+        // Padrões de ano: "Ano", "Year", "YEAR(", "ANO(", "Período - Ano", etc.
+        const isYear = /\bano\b|\byear\b|YEAR\(|ANO\(/i.test(combined);
+        // Padrões de mês: "Mês", "Mes", "Month", "MONTH(", etc.
+        const isMon  = /\bm[eê]s\b|\bmonth\b|MONTH\(/i.test(combined);
+        // Padrões de trimestre
+        const isQtr  = /\btrimestre\b|\bquarter\b|\btrim\b|QUARTER\(/i.test(combined);
+
+        if      (isYear && map.yearCol    === undefined) { map.yearCol    = idx; log('info', `hierarquia: year → col[${idx}] caption="${caption}" name="${fname}"`); }
+        else if (isMon  && map.monthCol   === undefined) { map.monthCol   = idx; log('info', `hierarquia: month → col[${idx}] caption="${caption}" name="${fname}"`); }
+        else if (isQtr  && map.quarterCol === undefined) { map.quarterCol = idx; log('info', `hierarquia: quarter → col[${idx}] caption="${caption}" name="${fname}"`); }
       });
 
       // Conjunto de colunas de hierarquia (proibidas de virar value)
