@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>Big Number KPI — Icomm v1.0.2</title>
+  <title>Big Number KPI — Icomm v1.0.3</title>
 
   <!-- Tableau Extensions API — bundled, sem CDN -->
   <script src="lib/tableau.extensions.1.latest.js"></script>
@@ -572,25 +572,28 @@
         // inesperado e ignorar o contexto da view inteiro.
         // Usar ignoreSelection: false (padrão) — respeita filtros e contexto da view.
         log('info', 'renderFromTableau: getSummaryDataAsync (ignoreSelection=false)...');
-        let data;
-        try {
-          data = await worksheet.getSummaryDataAsync({
-            ignoreSelection: false,
-            ignoreAliases: false,
-            maxRows: 0,
-            includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues,
-          });
-        } catch (e) {
-          // Cloud às vezes quebra a primeira chamada com "Enum Mapping not found: month"
-          // por causa de date parts em encoding. Retry com opções mínimas.
-          log('warn', `getSummaryDataAsync completo falhou (${e?.message || e}) → retry simples`);
+        // Cascade de tentativas: mais completa → mais simples. Cada uma remove
+        // o parâmetro suspeito de disparar "Enum Mapping not found: month" no Cloud.
+        const attempts = [
+          { ignoreSelection: false, ignoreAliases: false, maxRows: 0,
+            includeDataValuesOption: tableau.IncludeDataValuesOption?.AllValues },
+          { ignoreSelection: false, ignoreAliases: false, maxRows: 0 },      // sem enum
+          { ignoreSelection: false, maxRows: 0 },
+          { maxRows: 0 },
+          {},                                                                 // último recurso
+        ];
+        let data = null, lastErr = null;
+        for (let i = 0; i < attempts.length; i++) {
           try {
-            data = await worksheet.getSummaryDataAsync({});
-          } catch (e2) {
-            log('error', `getSummaryDataAsync retry falhou: ${e2?.message || e2}`);
-            throw e2;
+            data = await worksheet.getSummaryDataAsync(attempts[i]);
+            if (i > 0) log('warn', `getSummaryDataAsync ok no fallback #${i+1} (${JSON.stringify(attempts[i])})`);
+            break;
+          } catch (e) {
+            lastErr = e;
+            log('warn', `attempt #${i+1} falhou: ${e?.message || e}`);
           }
         }
+        if (!data) { throw lastErr || new Error('getSummaryDataAsync falhou em todos fallbacks'); }
         log('ok', `dados: ${data.data.length} linhas, ${data.columns.length} colunas`);
 
         const enc = mapEncodings(spec, data);
@@ -945,8 +948,12 @@
         : '';
 
       // Delta items — passa o valor absoluto do período comparado + rótulo curto
-      const momHtml = momDelta !== null ? deltaItem('MoM', momDelta, prevMonth.value, prevMonth.period) : '';
-      const yoyHtml = yoyDelta !== null ? deltaItem('YoY', yoyDelta, yoyRef.value,   yoyRef.period)   : '';
+      const momHtml = momDelta !== null
+        ? deltaItem('MoM', momDelta, prevMonth.value, prevMonth.period)
+        : deltaEmpty('MoM', `Só ${series.length} ponto${series.length===1?'':'s'} disponível — precisa de 2+ pra calcular`);
+      const yoyHtml = yoyDelta !== null
+        ? deltaItem('YoY', yoyDelta, yoyRef.value, yoyRef.period)
+        : deltaEmpty('YoY', 'Precisa 12+ pontos pra comparar com ano anterior');
 
       const demoTag = isDemoMode ? '<div class="demo-badge">DEMO</div>' : '';
 
@@ -1004,6 +1011,15 @@
           <div class="delta-label">${label}</div>
           <div class="delta-value ${dir}">${arrow}&thinsp;${pctStr}</div>
           ${refLine}
+        </div>`;
+    }
+
+    function deltaEmpty(label, reason) {
+      return `
+        <div class="delta-item" title="${escHtml(reason)}">
+          <div class="delta-label">${label}</div>
+          <div class="delta-value neutral">—</div>
+          <div class="delta-ref">s/ dado</div>
         </div>`;
     }
 
